@@ -2,6 +2,19 @@ import { dataSource } from "@config/database";
 import { SyncHistory } from "@entities/SyncHistory";
 import { Repository, FindOptionsWhere } from "typeorm";
 
+export type SyncMediaIdentifiers = {
+  tvdbEpisodeId?: string;
+  tvdbMovieId?: string;
+  imdbMovieId?: string;
+  imdbEpisodeId?: string;
+  tmdbMovieId?: string;
+  tmdbSeriesId?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  mediaTitle?: string;
+  year?: number;
+};
+
 export class SyncHistoryRepository {
   private repository: Repository<SyncHistory>;
 
@@ -151,18 +164,7 @@ export class SyncHistoryRepository {
   async hasExistingSync(
     userId: string,
     mediaType: "episode" | "movie",
-    identifiers: {
-      tvdbEpisodeId?: string;
-      tvdbMovieId?: string;
-      imdbMovieId?: string;
-      imdbEpisodeId?: string;
-      tmdbMovieId?: string;
-      tmdbSeriesId?: string;
-      seasonNumber?: number;
-      episodeNumber?: number;
-      mediaTitle?: string;
-      year?: number;
-    }
+    identifiers: SyncMediaIdentifiers
   ): Promise<boolean> {
     const baseWhere: FindOptionsWhere<SyncHistory> = {
       userId,
@@ -253,18 +255,7 @@ export class SyncHistoryRepository {
     userId: string,
     destination: string,
     mediaType: "episode" | "movie",
-    identifiers: {
-      tvdbEpisodeId?: string;
-      tvdbMovieId?: string;
-      imdbMovieId?: string;
-      imdbEpisodeId?: string;
-      tmdbMovieId?: string;
-      tmdbSeriesId?: string;
-      seasonNumber?: number;
-      episodeNumber?: number;
-      mediaTitle?: string;
-      year?: number;
-    }
+    identifiers: SyncMediaIdentifiers
   ): Promise<number> {
     const destinationPat = `%"${destination}"%`;
 
