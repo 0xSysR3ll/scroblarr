@@ -114,14 +114,77 @@ describe("mediaIdEnrichmentCache", () => {
         tvdbEpisodeId: 11412110,
         tmdbSeriesId: 244244,
         tvdbSeriesId: 445068,
+        imdbSeriesId: "tt9169516",
       })
     );
 
-    const media = episode({
+    const tvdbConflict = episode({
       tvdbEpisodeId: 11412110,
       tvdbSeriesId: 999999,
     });
-    expect(applyCachedMediaIds(media)).toBe(media);
+    expect(applyCachedMediaIds(tvdbConflict)).toBe(tvdbConflict);
+
+    const imdbConflict = episode({
+      tvdbEpisodeId: 11412110,
+      imdbSeriesId: "tt0000001",
+    });
+    expect(applyCachedMediaIds(imdbConflict)).toBe(imdbConflict);
+  });
+
+  it("keeps a cache hit when supplied series IDs match the cached values", () => {
+    rememberEnrichedMediaIds(
+      episode({
+        tvdbEpisodeId: 11412110,
+        tmdbSeriesId: 244244,
+        tvdbSeriesId: 445068,
+        imdbSeriesId: "tt9169516",
+      })
+    );
+
+    expect(
+      applyCachedMediaIds(
+        episode({
+          tvdbEpisodeId: 11412110,
+          tvdbSeriesId: 445068,
+          imdbSeriesId: "tt9169516",
+        })
+      )
+    ).toEqual(
+      expect.objectContaining({
+        tmdbSeriesId: 244244,
+        tvdbSeriesId: 445068,
+        imdbSeriesId: "tt9169516",
+      })
+    );
+  });
+
+  it("excludes title-cache writes when IMDb series identity changes", () => {
+    rememberEnrichedMediaIds(
+      episode({
+        title: "Parent Show",
+        year: 2020,
+        tvdbEpisodeId: 50,
+        tmdbSeriesId: 200,
+        imdbSeriesId: "tt-sequel",
+      }),
+      episode({
+        title: "Parent Show",
+        year: 2020,
+        tvdbEpisodeId: 50,
+        imdbSeriesId: "tt-parent",
+      })
+    );
+
+    expect(
+      applyCachedMediaIds(
+        episode({
+          title: "Parent Show",
+          year: 2020,
+          tvdbEpisodeId: 51,
+          episodeNumber: 2,
+        })
+      ).tmdbSeriesId
+    ).toBeUndefined();
   });
 
   it("does not reuse sequel mappings under the parent title and year", () => {

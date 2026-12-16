@@ -64,7 +64,7 @@ export class MediaIdEnricher {
       let episodeKeyOnly = false;
       if (seeded.type === "movie") {
         enriched = await this.enrichMovie(seeded);
-      } else if (seeded.type === "episode") {
+      } else {
         const episodeResult = await this.enrichEpisode(seeded);
         enriched = episodeResult.media;
         episodeKeyOnly = episodeResult.episodeKeyOnly === true;
