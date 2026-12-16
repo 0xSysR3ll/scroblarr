@@ -37,6 +37,7 @@ import { MediaEvent, serializeDestinationResults } from "@scroblarr/shared";
 import { logger } from "@utils/logger";
 
 import { MediaIdEnricher, needsMediaIdEnrichment } from "./MediaIdEnricher";
+import { applyCachedMediaIds } from "./mediaIdEnrichmentCache";
 import {
   buildAttemptResult,
   buildGlobalFailureResult,
@@ -374,25 +375,10 @@ export class SyncService {
         let event = this.buildRetryEvent(historyItem);
         event = await this.enrichMediaIds(event);
 
-        const planAllowsRewatch = isSimklRewatchPlan(user.simklAccountType);
-        const allowRewatch =
-          planAllowsRewatch &&
-          (event.media.type === "movie"
-            ? !!user.simklMarkMoviesAsRewatched
-            : !!user.simklMarkEpisodesAsRewatched);
-        const pinnedRewatchId = allowRewatch
-          ? getCachedSimklRewatchIdForEvent(user.id, event)
-          : undefined;
-
         prepared.push({
           historyItem,
           event,
-          options: {
-            markMoviesAsRewatched: allowRewatch && event.media.type === "movie",
-            markEpisodesAsRewatched:
-              allowRewatch && event.media.type === "episode",
-            simklRewatchId: pinnedRewatchId,
-          },
+          options: this.buildSimklRewatchOptions(user, event),
         });
       } catch (error) {
         const message =
@@ -663,22 +649,9 @@ export class SyncService {
         }
 
         if (destination.name === "Simkl") {
-          const planAllowsRewatch = isSimklRewatchPlan(user.simklAccountType);
-          const allowRewatch =
-            planAllowsRewatch &&
-            (event.media.type === "movie"
-              ? !!user.simklMarkMoviesAsRewatched
-              : !!user.simklMarkEpisodesAsRewatched);
-          const pinnedRewatchId = allowRewatch
-            ? getCachedSimklRewatchIdForEvent(user.id, event)
-            : undefined;
-
           options = {
             ...options,
-            markMoviesAsRewatched: allowRewatch && event.media.type === "movie",
-            markEpisodesAsRewatched:
-              allowRewatch && event.media.type === "episode",
-            simklRewatchId: pinnedRewatchId,
+            ...this.buildSimklRewatchOptions(user, event),
           };
         }
 
@@ -892,9 +865,37 @@ export class SyncService {
     };
   }
 
+  private buildSimklRewatchOptions(
+    user: User,
+    event: MediaEvent
+  ): Pick<
+    SyncOptions,
+    "markMoviesAsRewatched" | "markEpisodesAsRewatched" | "simklRewatchId"
+  > {
+    const planAllowsRewatch = isSimklRewatchPlan(user.simklAccountType);
+    const allowRewatch =
+      planAllowsRewatch &&
+      (event.media.type === "movie"
+        ? !!user.simklMarkMoviesAsRewatched
+        : !!user.simklMarkEpisodesAsRewatched);
+    const pinnedRewatchId = allowRewatch
+      ? getCachedSimklRewatchIdForEvent(user.id, event)
+      : undefined;
+
+    return {
+      markMoviesAsRewatched: allowRewatch && event.media.type === "movie",
+      markEpisodesAsRewatched: allowRewatch && event.media.type === "episode",
+      simklRewatchId: pinnedRewatchId,
+    };
+  }
+
   private async enrichMediaIds(event: MediaEvent): Promise<MediaEvent> {
-    if (!needsMediaIdEnrichment(event.media)) {
-      return event;
+    const seededMedia = applyCachedMediaIds(event.media);
+    const seededEvent =
+      seededMedia === event.media ? event : { ...event, media: seededMedia };
+
+    if (!needsMediaIdEnrichment(seededEvent.media)) {
+      return seededEvent;
     }
 
     const settings = await this.settingsRepository.getAll();
@@ -902,22 +903,22 @@ export class SyncService {
     if (!tmdbToken) {
       logger.sync.debug(
         {
-          mediaTitle: event.media.title,
-          mediaType: event.media.type,
+          mediaTitle: seededEvent.media.title,
+          mediaType: seededEvent.media.type,
         },
         "Skipping media ID enrichment; TMDB access token not configured"
       );
-      return event;
+      return seededEvent;
     }
 
     const enricher = new MediaIdEnricher(new TmdbClient(tmdbToken));
-    const enrichedMedia = await enricher.enrich(event.media);
-    if (enrichedMedia === event.media) {
-      return event;
+    const enrichedMedia = await enricher.enrich(seededEvent.media);
+    if (enrichedMedia === seededEvent.media) {
+      return seededEvent;
     }
 
     return {
-      ...event,
+      ...seededEvent,
       media: enrichedMedia,
     };
   }

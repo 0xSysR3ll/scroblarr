@@ -31,6 +31,7 @@
     "express-rate-limit": "^8.3.1",
     "helmet": "^8.1.0",
     "js-yaml": "^5.0.0",
+    "lru-cache": "^11.6.0",
     "multer": "^2.0.2",
     "node-cron": "^4.2.1",
     "pg": "^8.11.3",
