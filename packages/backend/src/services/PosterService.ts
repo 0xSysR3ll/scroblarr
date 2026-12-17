@@ -339,6 +339,16 @@ export class PosterService {
     syncHistory.imdbEpisodeId = lookup.imdbEpisodeId;
     syncHistory.tvdbMovieId = lookup.tvdbMovieId;
     syncHistory.tvdbEpisodeId = lookup.tvdbEpisodeId;
+
+    const previousSeason = syncHistory.seasonNumber;
+    if (
+      lookup.seasonNumber != null &&
+      previousSeason != null &&
+      lookup.seasonNumber !== previousSeason &&
+      syncHistory.sourceSeasonNumber == null
+    ) {
+      syncHistory.sourceSeasonNumber = previousSeason;
+    }
     syncHistory.seasonNumber = lookup.seasonNumber;
 
     try {

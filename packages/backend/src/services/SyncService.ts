@@ -572,6 +572,8 @@ export class SyncService {
     const userIdentifier =
       event.source === "plex" ? user.plexUsername : user.jellyfinUsername;
 
+    const sourceSeasonNumber =
+      event.media.type === "episode" ? event.media.seasonNumber : undefined;
     event = await this.enrichMediaIds(event);
 
     const mediaIdentifiers = {
@@ -737,7 +739,13 @@ export class SyncService {
     attemptResult.wasRewatched = wasRewatched;
 
     if (saveFailedHistory) {
-      await this.saveSyncHistory(user.id, event, attemptResult, wasRewatched);
+      await this.saveSyncHistory(
+        user.id,
+        event,
+        attemptResult,
+        wasRewatched,
+        sourceSeasonNumber
+      );
     }
 
     return attemptResult;
@@ -747,7 +755,8 @@ export class SyncService {
     userId: string,
     event: MediaEvent,
     attemptResult: SyncAttemptResult,
-    wasRewatched?: boolean
+    wasRewatched?: boolean,
+    sourceSeasonNumber?: number
   ): Promise<void> {
     try {
       let posterUrl = event.media.posterUrl;
@@ -792,6 +801,13 @@ export class SyncService {
         }
       }
 
+      const remappedSourceSeason =
+        sourceSeasonNumber !== undefined &&
+        event.media.seasonNumber !== undefined &&
+        sourceSeasonNumber !== event.media.seasonNumber
+          ? sourceSeasonNumber
+          : undefined;
+
       await this.syncHistoryRepository.create({
         userId,
         mediaType: event.media.type,
@@ -801,6 +817,7 @@ export class SyncService {
         ...this.mediaExternalIds(event.media),
         posterUrl,
         seasonNumber: event.media.seasonNumber,
+        sourceSeasonNumber: remappedSourceSeason,
         episodeNumber: event.media.episodeNumber,
         year: event.media.year,
         success: attemptResult.success,

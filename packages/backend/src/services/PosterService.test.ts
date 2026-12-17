@@ -597,6 +597,7 @@ describe("PosterService", () => {
       expect.objectContaining({
         tmdbSeriesId: "308014",
         seasonNumber: 1,
+        sourceSeasonNumber: 2,
         imdbEpisodeId: "tt31397887",
         tvdbEpisodeId: "10597958",
       })
