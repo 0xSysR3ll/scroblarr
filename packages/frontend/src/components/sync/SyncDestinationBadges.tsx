@@ -18,7 +18,7 @@ const destinationLogoPaths: Record<SyncDestinationName, string> = {
   TVTime: "/logos/tvtime.svg",
   Trakt: "/logos/trakt.svg",
   Simkl: "/logos/simkl.svg",
-  Bingers: "/logos/bingers.png",
+  Bingers: "/logos/bingers.svg",
 };
 
 function getDestinationLabel(

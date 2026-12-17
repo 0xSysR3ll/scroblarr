@@ -869,7 +869,7 @@ export function DashboardPage() {
                     aria-hidden
                   />
                   <img
-                    src="/logos/bingers.png"
+                    src="/logos/bingers.svg"
                     alt=""
                     className="h-7 w-7 rounded-sm opacity-80"
                     aria-hidden
