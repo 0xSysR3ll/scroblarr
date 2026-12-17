@@ -288,4 +288,70 @@ describe("mediaIdEnrichmentCache", () => {
       ).tmdbSeriesId
     ).toBeUndefined();
   });
+
+  it("does not reuse a parent-series title cache hit across seasons", () => {
+    rememberEnrichedMediaIds(
+      episode({
+        title: "Berlin",
+        year: 2023,
+        seasonNumber: 1,
+        episodeNumber: 1,
+        tvdbEpisodeId: 8865289,
+        tmdbSeriesId: 146176,
+      })
+    );
+
+    expect(
+      applyCachedMediaIds(
+        episode({
+          title: "Berlin",
+          year: 2023,
+          seasonNumber: 2,
+          episodeNumber: 1,
+          tvdbEpisodeId: 8865291,
+        })
+      ).tmdbSeriesId
+    ).toBeUndefined();
+  });
+
+  it("does not restore a cleared parent tvdbSeriesId from a sequel cache hit", () => {
+    rememberEnrichedMediaIds(
+      episode({
+        title: "Parent Show",
+        year: 2020,
+        seasonNumber: 3,
+        episodeNumber: 1,
+        tvdbEpisodeId: 100,
+        tmdbSeriesId: 200,
+        tvdbSeriesId: undefined,
+      }),
+      episode({
+        title: "Parent Show",
+        year: 2020,
+        seasonNumber: 3,
+        episodeNumber: 1,
+        tvdbEpisodeId: 100,
+        tvdbSeriesId: 111,
+      }),
+      { episodeKeyOnly: true }
+    );
+
+    expect(
+      applyCachedMediaIds(
+        episode({
+          title: "Parent Show",
+          year: 2020,
+          seasonNumber: 3,
+          episodeNumber: 1,
+          tvdbEpisodeId: 100,
+          tvdbSeriesId: 111,
+        })
+      )
+    ).toEqual(
+      expect.objectContaining({
+        tmdbSeriesId: 200,
+        tvdbSeriesId: undefined,
+      })
+    );
+  });
 });

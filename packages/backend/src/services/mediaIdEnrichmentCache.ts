@@ -8,6 +8,7 @@ type CachedSeriesIds = {
   tvdbSeriesId?: number;
   imdbSeriesId?: string;
   seasonNumber?: number;
+  dropTvdbSeriesId?: boolean;
 };
 
 /**
@@ -17,12 +18,12 @@ type CachedSeriesIds = {
 const byTvdbEpisodeId = new LRUCache<number, CachedSeriesIds>({
   max: MAX_ENTRIES,
 });
-const byShowTitleYear = new LRUCache<string, CachedSeriesIds>({
+const byShowTitleYearSeason = new LRUCache<string, CachedSeriesIds>({
   max: MAX_ENTRIES,
 });
 
-function showKey(title: string, year: number): string {
-  return `${title.toLowerCase()}::${year}`;
+function showKey(title: string, year: number, seasonNumber: number): string {
+  return `${title.toLowerCase()}::${year}::${seasonNumber}`;
 }
 
 function seriesIdsConflict(media: MediaItem, cached: CachedSeriesIds): boolean {
@@ -45,12 +46,12 @@ function seriesIdsConflict(media: MediaItem, cached: CachedSeriesIds): boolean {
 
 export function clearMediaIdEnrichmentCache(): void {
   byTvdbEpisodeId.clear();
-  byShowTitleYear.clear();
+  byShowTitleYearSeason.clear();
 }
 
 /**
  * Seed missing series IDs from prior enrichments in this process.
- * Episode TVDB → series helps retries; title+year → series helps binge scrobbles.
+ * Episode TVDB → series helps retries; title+year+season → series helps binge scrobbles.
  * Title cache requires a finite year so unknown-year titles cannot collide.
  */
 export function applyCachedMediaIds(media: MediaItem): MediaItem {
@@ -64,8 +65,15 @@ export function applyCachedMediaIds(media: MediaItem): MediaItem {
     cached = byTvdbEpisodeId.get(media.tvdbEpisodeId);
     fromEpisodeKey = cached != null;
   }
-  if (!cached && media.title && Number.isFinite(media.year)) {
-    cached = byShowTitleYear.get(showKey(media.title, media.year!));
+  if (
+    !cached &&
+    media.title &&
+    Number.isFinite(media.year) &&
+    media.seasonNumber !== undefined
+  ) {
+    cached = byShowTitleYearSeason.get(
+      showKey(media.title, media.year!, media.seasonNumber)
+    );
     fromEpisodeKey = false;
   }
   if (!cached || seriesIdsConflict(media, cached)) {
@@ -75,7 +83,9 @@ export function applyCachedMediaIds(media: MediaItem): MediaItem {
   return {
     ...media,
     tmdbSeriesId: cached.tmdbSeriesId,
-    tvdbSeriesId: media.tvdbSeriesId ?? cached.tvdbSeriesId,
+    tvdbSeriesId: cached.dropTvdbSeriesId
+      ? cached.tvdbSeriesId
+      : (media.tvdbSeriesId ?? cached.tvdbSeriesId),
     imdbSeriesId: media.imdbSeriesId ?? cached.imdbSeriesId,
     ...(fromEpisodeKey && cached.seasonNumber != null
       ? { seasonNumber: cached.seasonNumber }
@@ -111,11 +121,17 @@ export function rememberEnrichedMediaIds(
         media.imdbSeriesId != null &&
         media.imdbSeriesId !== original.imdbSeriesId));
 
+  const dropTvdbSeriesId =
+    original?.type === "episode" &&
+    original.tvdbSeriesId != null &&
+    media.tvdbSeriesId == null;
+
   const entry: CachedSeriesIds = {
     tmdbSeriesId: media.tmdbSeriesId,
     tvdbSeriesId: media.tvdbSeriesId,
     imdbSeriesId: media.imdbSeriesId,
     ...(seasonRemapped ? { seasonNumber: media.seasonNumber } : {}),
+    ...(dropTvdbSeriesId ? { dropTvdbSeriesId: true } : {}),
   };
 
   if (media.tvdbEpisodeId != null) {
@@ -125,14 +141,18 @@ export function rememberEnrichedMediaIds(
   if (
     media.title &&
     Number.isFinite(media.year) &&
+    media.seasonNumber !== undefined &&
     !seasonRemapped &&
     !seriesIdentityChanged &&
     !options?.episodeKeyOnly
   ) {
-    byShowTitleYear.set(showKey(media.title, media.year!), {
-      tmdbSeriesId: entry.tmdbSeriesId,
-      tvdbSeriesId: entry.tvdbSeriesId,
-      imdbSeriesId: entry.imdbSeriesId,
-    });
+    byShowTitleYearSeason.set(
+      showKey(media.title, media.year!, media.seasonNumber),
+      {
+        tmdbSeriesId: entry.tmdbSeriesId,
+        tvdbSeriesId: entry.tvdbSeriesId,
+        imdbSeriesId: entry.imdbSeriesId,
+      }
+    );
   }
 }

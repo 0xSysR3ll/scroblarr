@@ -564,7 +564,8 @@ describe("PosterService", () => {
       contentType: "image/jpeg",
     });
 
-    const service = new PosterService();
+    const save = vi.fn().mockResolvedValue(undefined);
+    const service = new PosterService({ save });
     const result = await service.fetchPoster(
       createSyncHistory({
         mediaType: "episode",
@@ -588,6 +589,14 @@ describe("PosterService", () => {
     expect(tmdbClientMocks.resolvePosterPath).toHaveBeenCalledWith(
       expect.objectContaining({
         tmdbSeriesId: "308014",
+        imdbEpisodeId: "tt31397887",
+        tvdbEpisodeId: "10597958",
+      })
+    );
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tmdbSeriesId: "308014",
+        seasonNumber: 1,
         imdbEpisodeId: "tt31397887",
         tvdbEpisodeId: "10597958",
       })

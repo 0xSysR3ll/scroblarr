@@ -31,6 +31,7 @@ type EnrichedIdFields = Pick<
   | "imdbEpisodeId"
   | "tvdbMovieId"
   | "tvdbEpisodeId"
+  | "seasonNumber"
 >;
 
 type EnrichmentAttempt =
@@ -82,7 +83,8 @@ function sameEnrichedIdFields(
     left.imdbMovieId === right.imdbMovieId &&
     left.imdbEpisodeId === right.imdbEpisodeId &&
     left.tvdbMovieId === right.tvdbMovieId &&
-    left.tvdbEpisodeId === right.tvdbEpisodeId
+    left.tvdbEpisodeId === right.tvdbEpisodeId &&
+    left.seasonNumber === right.seasonNumber
   );
 }
 
@@ -283,6 +285,7 @@ export class PosterService {
       imdbEpisodeId: syncHistory.imdbEpisodeId ?? entry.fields.imdbEpisodeId,
       tvdbMovieId: syncHistory.tvdbMovieId ?? entry.fields.tvdbMovieId,
       tvdbEpisodeId: syncHistory.tvdbEpisodeId ?? entry.fields.tvdbEpisodeId,
+      seasonNumber: entry.fields.seasonNumber ?? syncHistory.seasonNumber,
     };
   }
 
@@ -300,6 +303,7 @@ export class PosterService {
       tvdbMovieId: enriched.tvdbMovieId?.toString() ?? syncHistory.tvdbMovieId,
       tvdbEpisodeId:
         enriched.tvdbEpisodeId?.toString() ?? syncHistory.tvdbEpisodeId,
+      seasonNumber: enriched.seasonNumber ?? syncHistory.seasonNumber,
     };
   }
 
@@ -316,6 +320,7 @@ export class PosterService {
         imdbEpisodeId: lookup.imdbEpisodeId,
         tvdbMovieId: lookup.tvdbMovieId,
         tvdbEpisodeId: lookup.tvdbEpisodeId,
+        seasonNumber: lookup.seasonNumber,
       },
     });
   }
@@ -334,6 +339,7 @@ export class PosterService {
     syncHistory.imdbEpisodeId = lookup.imdbEpisodeId;
     syncHistory.tvdbMovieId = lookup.tvdbMovieId;
     syncHistory.tvdbEpisodeId = lookup.tvdbEpisodeId;
+    syncHistory.seasonNumber = lookup.seasonNumber;
 
     try {
       await this.syncHistoryRepository.save(syncHistory);
