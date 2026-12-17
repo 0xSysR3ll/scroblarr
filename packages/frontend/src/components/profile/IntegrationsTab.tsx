@@ -1631,7 +1631,7 @@ export function IntegrationsTab({ onProfileUpdated }: IntegrationsTabProps) {
         })}
         icon={
           <img
-            src="/logos/bingers.png"
+            src="/logos/bingers.svg"
             alt=""
             className="h-5 w-5"
             aria-hidden

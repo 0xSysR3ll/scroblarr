@@ -110,7 +110,7 @@ All users from your configured media servers can use Scroblarr. Each user's watc
     backgroundColor: 'var(--ifm-color-emphasis-100)',
     borderRadius: '8px',
   }}>
-    <img src="img/logos/bingers.png" alt="Bingers" style={{ width: '24px', height: '24px' }} />
+    <img src="img/logos/bingers.svg" alt="Bingers" style={{ width: '24px', height: '24px' }} />
     <span><strong>Bingers</strong></span>
   </div>
 </div>

@@ -1082,7 +1082,7 @@ export function SyncDashboardPage() {
               aria-hidden
             />
             <img
-              src="/logos/bingers.png"
+              src="/logos/bingers.svg"
               alt=""
               className="h-6 w-6 rounded-sm opacity-80"
               aria-hidden
