@@ -206,12 +206,20 @@ export class SyncHistoryRepository {
         identifiers.mediaTitle
       ) {
         const existing = await this.repository.findOne({
-          where: {
-            ...baseWhere,
-            seasonNumber: identifiers.seasonNumber,
-            episodeNumber: identifiers.episodeNumber,
-            mediaTitle: identifiers.mediaTitle,
-          },
+          where: [
+            {
+              ...baseWhere,
+              seasonNumber: identifiers.seasonNumber,
+              episodeNumber: identifiers.episodeNumber,
+              mediaTitle: identifiers.mediaTitle,
+            },
+            {
+              ...baseWhere,
+              sourceSeasonNumber: identifiers.seasonNumber,
+              episodeNumber: identifiers.episodeNumber,
+              mediaTitle: identifiers.mediaTitle,
+            },
+          ],
         });
         if (existing) return true;
       }
@@ -310,9 +318,10 @@ export class SyncHistoryRepository {
         identifiers.mediaTitle
       ) {
         return await base()
-          .andWhere("sync_history.seasonNumber = :seasonNumber", {
-            seasonNumber: identifiers.seasonNumber,
-          })
+          .andWhere(
+            "(sync_history.seasonNumber = :seasonNumber OR sync_history.sourceSeasonNumber = :seasonNumber)",
+            { seasonNumber: identifiers.seasonNumber }
+          )
           .andWhere("sync_history.episodeNumber = :episodeNumber", {
             episodeNumber: identifiers.episodeNumber,
           })

@@ -1433,6 +1433,7 @@ describe("SyncService", () => {
       expect.objectContaining({
         mediaTitle: "Berlin",
         seasonNumber: 1,
+        sourceSeasonNumber: 2,
         tmdbSeriesId: "308014",
         tvdbEpisodeId: "10597958",
         imdbEpisodeId: "tt31397887",

@@ -60,6 +60,9 @@ export class SyncHistory {
   seasonNumber?: number;
 
   @Column({ type: "integer", nullable: true })
+  sourceSeasonNumber?: number;
+
+  @Column({ type: "integer", nullable: true })
   episodeNumber?: number;
 
   @Column({ type: "integer", nullable: true })

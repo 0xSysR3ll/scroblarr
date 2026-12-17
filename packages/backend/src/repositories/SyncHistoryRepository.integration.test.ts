@@ -518,6 +518,16 @@ describe("SyncHistoryRepository integration", () => {
       },
       {
         userId: user.id,
+        mediaType: "episode",
+        mediaTitle: "Remapped Show",
+        success: true,
+        seasonNumber: 1,
+        sourceSeasonNumber: 2,
+        episodeNumber: 1,
+        destinations: JSON.stringify(["Bingers"]),
+      },
+      {
+        userId: user.id,
         mediaType: "movie",
         mediaTitle: "Fallback Movie",
         success: true,
@@ -540,6 +550,25 @@ describe("SyncHistoryRepository integration", () => {
         episodeNumber: 5,
       })
     ).resolves.toBe(false);
+    await expect(
+      repository.hasExistingSync(user.id, "episode", {
+        mediaTitle: "Remapped Show",
+        seasonNumber: 2,
+        episodeNumber: 1,
+      })
+    ).resolves.toBe(true);
+    await expect(
+      repository.countSuccessfulDestinationSyncs(
+        user.id,
+        "Bingers",
+        "episode",
+        {
+          mediaTitle: "Remapped Show",
+          seasonNumber: 2,
+          episodeNumber: 1,
+        }
+      )
+    ).resolves.toBe(1);
     await expect(
       repository.hasExistingSync(user.id, "movie", {
         mediaTitle: "Fallback Movie",
