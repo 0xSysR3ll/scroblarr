@@ -1,6 +1,19 @@
 import { dataSource } from "@config/database";
 import { SyncHistory } from "@entities/SyncHistory";
-import { Repository, FindOptionsWhere } from "typeorm";
+import { IsNull, Repository, FindOptionsWhere } from "typeorm";
+
+export type SyncMediaIdentifiers = {
+  tvdbEpisodeId?: string;
+  tvdbMovieId?: string;
+  imdbMovieId?: string;
+  imdbEpisodeId?: string;
+  tmdbMovieId?: string;
+  tmdbSeriesId?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  mediaTitle?: string;
+  year?: number;
+};
 
 export class SyncHistoryRepository {
   private repository: Repository<SyncHistory>;
@@ -151,18 +164,7 @@ export class SyncHistoryRepository {
   async hasExistingSync(
     userId: string,
     mediaType: "episode" | "movie",
-    identifiers: {
-      tvdbEpisodeId?: string;
-      tvdbMovieId?: string;
-      imdbMovieId?: string;
-      imdbEpisodeId?: string;
-      tmdbMovieId?: string;
-      tmdbSeriesId?: string;
-      seasonNumber?: number;
-      episodeNumber?: number;
-      mediaTitle?: string;
-      year?: number;
-    }
+    identifiers: SyncMediaIdentifiers
   ): Promise<boolean> {
     const baseWhere: FindOptionsWhere<SyncHistory> = {
       userId,
@@ -203,13 +205,24 @@ export class SyncHistoryRepository {
         identifiers.episodeNumber !== undefined &&
         identifiers.mediaTitle
       ) {
+        // When sourceSeasonNumber is set, title matching uses only that value so
+        // a remapped S2→S1 row does not also match a different title-only S1.
         const existing = await this.repository.findOne({
-          where: {
-            ...baseWhere,
-            seasonNumber: identifiers.seasonNumber,
-            episodeNumber: identifiers.episodeNumber,
-            mediaTitle: identifiers.mediaTitle,
-          },
+          where: [
+            {
+              ...baseWhere,
+              seasonNumber: identifiers.seasonNumber,
+              sourceSeasonNumber: IsNull(),
+              episodeNumber: identifiers.episodeNumber,
+              mediaTitle: identifiers.mediaTitle,
+            },
+            {
+              ...baseWhere,
+              sourceSeasonNumber: identifiers.seasonNumber,
+              episodeNumber: identifiers.episodeNumber,
+              mediaTitle: identifiers.mediaTitle,
+            },
+          ],
         });
         if (existing) return true;
       }
@@ -253,18 +266,7 @@ export class SyncHistoryRepository {
     userId: string,
     destination: string,
     mediaType: "episode" | "movie",
-    identifiers: {
-      tvdbEpisodeId?: string;
-      tvdbMovieId?: string;
-      imdbMovieId?: string;
-      imdbEpisodeId?: string;
-      tmdbMovieId?: string;
-      tmdbSeriesId?: string;
-      seasonNumber?: number;
-      episodeNumber?: number;
-      mediaTitle?: string;
-      year?: number;
-    }
+    identifiers: SyncMediaIdentifiers
   ): Promise<number> {
     const destinationPat = `%"${destination}"%`;
 
@@ -319,9 +321,10 @@ export class SyncHistoryRepository {
         identifiers.mediaTitle
       ) {
         return await base()
-          .andWhere("sync_history.seasonNumber = :seasonNumber", {
-            seasonNumber: identifiers.seasonNumber,
-          })
+          .andWhere(
+            "( (sync_history.sourceSeasonNumber IS NULL AND sync_history.seasonNumber = :seasonNumber) OR sync_history.sourceSeasonNumber = :seasonNumber )",
+            { seasonNumber: identifiers.seasonNumber }
+          )
           .andWhere("sync_history.episodeNumber = :episodeNumber", {
             episodeNumber: identifiers.episodeNumber,
           })

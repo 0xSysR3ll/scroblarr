@@ -3,7 +3,11 @@ import { TmdbClient } from "@integrations/tmdb/TmdbClient";
 import type { MediaItem } from "@scroblarr/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MediaIdEnricher, needsMediaIdEnrichment } from "./MediaIdEnricher";
+import {
+  clearMediaIdEnrichmentCache,
+  MediaIdEnricher,
+  needsMediaIdEnrichment,
+} from "./MediaIdEnricher";
 
 vi.mock("@utils/logger", () => ({
   logger: {
@@ -15,6 +19,10 @@ vi.mock("@utils/logger", () => ({
     },
   },
 }));
+
+afterEach(() => {
+  clearMediaIdEnrichmentCache();
+});
 
 function episode(overrides: Partial<MediaItem> = {}): MediaItem {
   return {
@@ -75,11 +83,16 @@ describe("needsMediaIdEnrichment", () => {
     ).toBe(true);
   });
 
-  it("enriches episodes missing TMDB series IDs only when year is unavailable", () => {
+  it("enriches episodes that have a TVDB episode ID but no TMDB series ID", () => {
     expect(needsMediaIdEnrichment(episode({ tvdbEpisodeId: 123 }))).toBe(true);
     expect(
       needsMediaIdEnrichment(episode({ tvdbEpisodeId: 123, year: 2020 }))
-    ).toBe(false);
+    ).toBe(true);
+    expect(
+      needsMediaIdEnrichment(
+        episode({ tvdbEpisodeId: 123, tvdbSeriesId: 1, year: 2020 })
+      )
+    ).toBe(true);
     expect(needsMediaIdEnrichment(episode({ year: Number.NaN }))).toBe(true);
     expect(
       needsMediaIdEnrichment(
@@ -1025,7 +1038,120 @@ describe("MediaIdEnricher", () => {
     await expect(enricher.enrich(media)).resolves.toBe(media);
   });
 
-  it("skips episode enrichment when year is already present", async () => {
+  it("enriches TMDB series ID from a TVDB episode ID even when year is present", async () => {
+    const client = {
+      searchTv: vi.fn(),
+      findSeriesIdByEpisodeExternalId: vi.fn().mockResolvedValue(146176),
+      getEpisodeExternalIds: vi.fn().mockResolvedValue({
+        imdbId: "tt16304556",
+        tvdbId: 8865290,
+      }),
+      hasTvSeason: vi.fn().mockResolvedValue(true),
+      getTvShowDetails: vi.fn(),
+    } as unknown as TmdbClient;
+
+    const enricher = new MediaIdEnricher(client);
+    const enriched = await enricher.enrich(
+      episode({
+        title: "Berlin",
+        year: 2023,
+        seasonNumber: 1,
+        episodeNumber: 1,
+        tvdbEpisodeId: 8865290,
+      })
+    );
+
+    expect(enriched).toEqual(
+      expect.objectContaining({
+        tmdbSeriesId: 146176,
+        tvdbEpisodeId: 8865290,
+        imdbEpisodeId: "tt16304556",
+      })
+    );
+    expect(client.findSeriesIdByEpisodeExternalId).toHaveBeenCalledWith(
+      "8865290",
+      "tvdb_id"
+    );
+    expect(client.searchTv).not.toHaveBeenCalled();
+  });
+
+  it("falls back to title search when TVDB episode find misses and year is present", async () => {
+    const client = {
+      findSeriesIdByEpisodeExternalId: vi.fn().mockResolvedValue(null),
+      searchTv: vi.fn().mockResolvedValue([
+        {
+          id: 244244,
+          name: "Run Away",
+          firstAirDate: "2026-01-01",
+          popularity: 20,
+        },
+      ]),
+      getEpisodeExternalIds: vi.fn().mockResolvedValue({ tvdbId: 11412111 }),
+      hasTvSeason: vi.fn().mockResolvedValue(true),
+      getTvShowDetails: vi.fn(),
+      getTvRecommendations: vi.fn(),
+    } as unknown as TmdbClient;
+
+    const enricher = new MediaIdEnricher(client);
+    const enriched = await enricher.enrich(
+      episode({
+        title: "Run Away",
+        year: 2026,
+        seasonNumber: 1,
+        episodeNumber: 7,
+        tvdbEpisodeId: 11412111,
+      })
+    );
+
+    expect(client.findSeriesIdByEpisodeExternalId).toHaveBeenCalledWith(
+      "11412111",
+      "tvdb_id"
+    );
+    expect(client.searchTv).toHaveBeenCalledWith("Run Away", 2026);
+    expect(enriched).toEqual(
+      expect.objectContaining({
+        tmdbSeriesId: 244244,
+        tvdbEpisodeId: 11412111,
+      })
+    );
+  });
+
+  it("reuses cached series IDs for later episodes of the same show", async () => {
+    const client = {
+      searchTv: vi.fn(),
+      findSeriesIdByEpisodeExternalId: vi.fn().mockResolvedValue(244244),
+      getEpisodeExternalIds: vi.fn().mockResolvedValue({ tvdbId: 11412110 }),
+      hasTvSeason: vi.fn().mockResolvedValue(true),
+      getTvShowDetails: vi.fn(),
+    } as unknown as TmdbClient;
+
+    const enricher = new MediaIdEnricher(client);
+    await enricher.enrich(
+      episode({
+        title: "Run Away",
+        year: 2026,
+        seasonNumber: 1,
+        episodeNumber: 6,
+        tvdbEpisodeId: 11412110,
+      })
+    );
+
+    const second = await enricher.enrich(
+      episode({
+        title: "Run Away",
+        year: 2026,
+        seasonNumber: 1,
+        episodeNumber: 7,
+        tvdbEpisodeId: 11412111,
+      })
+    );
+
+    expect(second.tmdbSeriesId).toBe(244244);
+    expect(client.findSeriesIdByEpisodeExternalId).toHaveBeenCalledTimes(1);
+    expect(client.searchTv).not.toHaveBeenCalled();
+  });
+
+  it("skips episode enrichment when TMDB series ID is already present", async () => {
     const client = {
       searchTv: vi.fn(),
       findSeriesIdByEpisodeExternalId: vi.fn(),
@@ -1039,6 +1165,7 @@ describe("MediaIdEnricher", () => {
       seasonNumber: 1,
       episodeNumber: 1,
       tvdbEpisodeId: 8865290,
+      tmdbSeriesId: 146176,
     });
 
     await expect(enricher.enrich(media)).resolves.toBe(media);
@@ -1069,6 +1196,7 @@ describe("MediaIdEnricher", () => {
     const enricher = new MediaIdEnricher(client);
 
     for (const year of [null, Number.NaN] as const) {
+      clearMediaIdEnrichmentCache();
       searchTv.mockClear();
       const media = episode({
         title: "Berlin",
