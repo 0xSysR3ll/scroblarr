@@ -3,6 +3,13 @@ import { TmdbClient } from "@integrations/tmdb/TmdbClient";
 import type { MediaItem } from "@scroblarr/shared";
 import { logger } from "@utils/logger";
 
+import {
+  applyCachedMediaIds,
+  rememberEnrichedMediaIds,
+} from "./mediaIdEnrichmentCache";
+
+export { clearMediaIdEnrichmentCache } from "./mediaIdEnrichmentCache";
+
 const MAX_TV_CANDIDATES = 5;
 /** Sequel fan-out is expensive; only try it for the top search hit. */
 const MAX_SEQUEL_PARENT_CANDIDATES = 1;
@@ -24,6 +31,9 @@ function titlesMatch(left: string, right: string): boolean {
 /**
  * Whether TMDB enrichment should run for this media item.
  * Episodes missing a TVDB episode ID always qualify so sync can prefer TVDB matching.
+ * Episodes that already have a TVDB episode ID still qualify when the TMDB series ID
+ * is missing — destinations like Simkl match on series IDs, and Jellyfin webhooks
+ * typically only provide episode-level provider IDs.
  */
 export function needsMediaIdEnrichment(media: MediaItem): boolean {
   if (media.type === "movie") {
@@ -34,7 +44,7 @@ export function needsMediaIdEnrichment(media: MediaItem): boolean {
     if (!media.tvdbEpisodeId) {
       return true;
     }
-    return !media.tmdbSeriesId && !Number.isFinite(media.year);
+    return !media.tmdbSeriesId;
   }
 
   return false;
@@ -44,32 +54,41 @@ export class MediaIdEnricher {
   constructor(private readonly tmdbClient: TmdbClient) {}
 
   async enrich(media: MediaItem): Promise<MediaItem> {
-    if (!needsMediaIdEnrichment(media)) {
-      return media;
+    const seeded = applyCachedMediaIds(media);
+    if (!needsMediaIdEnrichment(seeded)) {
+      return seeded;
     }
 
     try {
-      if (media.type === "movie") {
-        return await this.enrichMovie(media);
+      let enriched = seeded;
+      let episodeKeyOnly = false;
+      if (seeded.type === "movie") {
+        enriched = await this.enrichMovie(seeded);
+      } else {
+        const episodeResult = await this.enrichEpisode(seeded);
+        enriched = episodeResult.media;
+        episodeKeyOnly = episodeResult.episodeKeyOnly === true;
       }
-      if (media.type === "episode") {
-        return await this.enrichEpisode(media);
+
+      if (enriched !== seeded) {
+        rememberEnrichedMediaIds(enriched, seeded, { episodeKeyOnly });
       }
+      return enriched;
     } catch (error) {
       if (error instanceof TmdbRateLimitError) {
         logger.sync.warn(
-          { mediaTitle: media.title, mediaType: media.type },
+          { mediaTitle: seeded.title, mediaType: seeded.type },
           "TMDB rate limit while enriching media IDs"
         );
       } else {
         logger.sync.warn(
-          { error, mediaTitle: media.title, mediaType: media.type },
+          { error, mediaTitle: seeded.title, mediaType: seeded.type },
           "Failed to enrich media IDs from TMDB"
         );
       }
     }
 
-    return media;
+    return seeded;
   }
 
   private async enrichMovie(media: MediaItem): Promise<MediaItem> {
@@ -109,13 +128,15 @@ export class MediaIdEnricher {
     return enriched;
   }
 
-  private async enrichEpisode(media: MediaItem): Promise<MediaItem> {
+  private async enrichEpisode(
+    media: MediaItem
+  ): Promise<{ media: MediaItem; episodeKeyOnly?: boolean }> {
     if (
       !media.title ||
       media.seasonNumber === undefined ||
       media.episodeNumber === undefined
     ) {
-      return media;
+      return { media };
     }
 
     const cache = this.createLookupCache();
@@ -124,7 +145,7 @@ export class MediaIdEnricher {
       cache
     );
     if (fromExternalIds) {
-      return fromExternalIds;
+      return { media: fromExternalIds };
     }
 
     const results = await this.tmdbClient.searchTv(media.title, media.year);
@@ -143,7 +164,7 @@ export class MediaIdEnricher {
         cache
       );
       if (resolved) {
-        return resolved;
+        return { media: resolved };
       }
     }
 
@@ -154,7 +175,7 @@ export class MediaIdEnricher {
         cache
       );
       if (sequelResolved) {
-        return sequelResolved;
+        return { media: sequelResolved, episodeKeyOnly: true };
       }
     }
 
@@ -168,7 +189,7 @@ export class MediaIdEnricher {
       "No TMDB episode match for ID enrichment"
     );
 
-    return media;
+    return { media };
   }
 
   private async enrichEpisodeFromExternalIds(

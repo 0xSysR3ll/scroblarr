@@ -4,6 +4,11 @@ import { TraktApiError } from "@integrations/trakt/TraktApiError";
 import type { MediaEvent } from "@scroblarr/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  clearMediaIdEnrichmentCache,
+  rememberEnrichedMediaIds,
+} from "./mediaIdEnrichmentCache";
+
 const userRepositoryMocks = vi.hoisted(() => ({
   findBySourceUsername: vi.fn(),
   findByJellyfinUserId: vi.fn(),
@@ -204,6 +209,7 @@ describe("SyncService", () => {
     mediaIdEnricherMocks.enrich.mockImplementation(async (media) => media);
     jellyfinClientMocks.getSeasonPosterUrl.mockReset();
     clearSimklRewatchSessionCache();
+    clearMediaIdEnrichmentCache();
   });
 
   it("ignores non-scrobble events", async () => {
@@ -1427,6 +1433,7 @@ describe("SyncService", () => {
       expect.objectContaining({
         mediaTitle: "Berlin",
         seasonNumber: 1,
+        sourceSeasonNumber: 2,
         tmdbSeriesId: "308014",
         tvdbEpisodeId: "10597958",
         imdbEpisodeId: "tt31397887",
@@ -1528,6 +1535,63 @@ describe("SyncService", () => {
       expect.any(Object)
     );
   });
+
+  it("seeds series IDs from the enrichment cache without calling TMDB", async () => {
+    userRepositoryMocks.findBySourceUsername.mockResolvedValue({
+      id: "u1",
+      enabled: true,
+      plexUsername: "plex-user",
+      simklClientId: "simkl-client-id",
+      simklAccessToken: "simkl-token",
+    });
+    syncHistoryRepositoryMocks.hasExistingSync.mockResolvedValue(false);
+    simklTokenManagerMocks.getValidAccessToken.mockResolvedValue(
+      "simkl-valid-token"
+    );
+    simklClientMocks.scrobble.mockResolvedValue(undefined);
+
+    rememberEnrichedMediaIds({
+      id: "episode-Run Away-1-6",
+      type: "episode",
+      title: "Run Away",
+      year: 2026,
+      seasonNumber: 1,
+      episodeNumber: 6,
+      tvdbEpisodeId: 11412110,
+      tmdbSeriesId: 244244,
+    });
+
+    const service = new SyncService();
+    await service.syncEvent(
+      makeEvent({
+        media: {
+          id: "episode-Run Away-1-7",
+          type: "episode",
+          title: "Run Away",
+          year: 2026,
+          seasonNumber: 1,
+          episodeNumber: 7,
+          tvdbEpisodeId: 11412111,
+        },
+      })
+    );
+
+    expect(settingsRepositoryMocks.getAll).not.toHaveBeenCalled();
+    expect(mediaIdEnricherMocks.enrich).not.toHaveBeenCalled();
+    expect(simklClientMocks.scrobble).toHaveBeenCalledWith(
+      expect.objectContaining({
+        media: expect.objectContaining({
+          title: "Run Away",
+          episodeNumber: 7,
+          tvdbEpisodeId: 11412111,
+          tmdbSeriesId: 244244,
+        }),
+      }),
+      "simkl-valid-token",
+      expect.any(Object)
+    );
+  });
+
   it("uses jellyfinApiKey for Emby season poster enrichment", async () => {
     userRepositoryMocks.findByJellyfinUserId.mockResolvedValue({
       id: "u-emby",

@@ -545,29 +545,11 @@ export class SimklClient implements ISyncClient {
     ) {
       return false;
     }
-    const receivedIds = receivedMovie.ids
-      ? this.normalizeIds(receivedMovie.ids)
-      : undefined;
-    if (this.idsOverlap(sent.ids, receivedIds)) {
-      return true;
-    }
-    if (this.idsConflict(sent.ids, receivedIds)) {
-      return false;
-    }
-    if (!options.allowTitleFallback) {
-      return false;
-    }
-    if (
-      options.rejectTitleOnlyForIdBacked &&
-      this.hasAnyId(sent.ids) &&
-      !this.hasAnyId(receivedIds)
-    ) {
-      return false;
-    }
-    return (
-      !!sent.title &&
-      sent.title === receivedMovie.title &&
-      sent.year === receivedMovie.year
+    return this.matchByIdsOrTitle(
+      sent,
+      receivedMovie,
+      options,
+      (a, b) => a === b
     );
   }
 
@@ -620,8 +602,25 @@ export class SimklClient implements ISyncClient {
       return false;
     }
 
-    const receivedIds = receivedShow.ids
-      ? this.normalizeIds(receivedShow.ids)
+    return this.matchByIdsOrTitle(
+      sent,
+      receivedShow,
+      options,
+      (a, b) => a == null || b == null || a === b
+    );
+  }
+
+  private matchByIdsOrTitle(
+    sent: { ids?: SimklIds; title?: string; year?: number },
+    received: { ids?: Record<string, unknown>; title?: string; year?: number },
+    options: {
+      allowTitleFallback: boolean;
+      rejectTitleOnlyForIdBacked?: boolean;
+    },
+    yearsMatch: (sentYear?: number, receivedYear?: number) => boolean
+  ): boolean {
+    const receivedIds = received.ids
+      ? this.normalizeIds(received.ids)
       : undefined;
     if (this.idsOverlap(sent.ids, receivedIds)) {
       return true;
@@ -639,13 +638,10 @@ export class SimklClient implements ISyncClient {
     ) {
       return false;
     }
-
     return (
       !!sent.title &&
-      sent.title === receivedShow.title &&
-      (sent.year == null ||
-        receivedShow.year == null ||
-        sent.year === receivedShow.year)
+      sent.title === received.title &&
+      yearsMatch(sent.year, received.year)
     );
   }
 
