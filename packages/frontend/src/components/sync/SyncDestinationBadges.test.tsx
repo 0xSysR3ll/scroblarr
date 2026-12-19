@@ -33,7 +33,7 @@ describe("SyncDestinationBadges", () => {
     expect(badge).toHaveClass("bg-(--bingers-chip-bg)");
     expect(screen.getByAltText("Bingers")).toHaveAttribute(
       "src",
-      "/logos/bingers.png"
+      "/logos/bingers.svg"
     );
   });
 
